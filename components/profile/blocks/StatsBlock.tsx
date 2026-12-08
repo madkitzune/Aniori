@@ -2,13 +2,15 @@
 
 import { useEffect, useState } from 'react'
 import { getHistory } from '@/lib/watchHistory'
+import { useUserDataSync } from '@/lib/sync/useUserDataSync'
 
 export default function StatsBlock() {
   const [watched, setWatched] = useState(0)
+  const synced = useUserDataSync()
 
   useEffect(() => {
     setWatched(getHistory().length)
-  }, [])
+  }, [synced])
 
   const stats = [
     { label: 'Просмотрено', value: watched > 0 ? String(watched) : '—', color: '#34d399' },

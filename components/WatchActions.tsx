@@ -2,14 +2,16 @@
 
 import { useEffect, useState } from 'react'
 import { isBookmarked, toggleBookmark } from '@/lib/bookmarks'
+import { useUserDataSync } from '@/lib/sync/useUserDataSync'
 
 export default function WatchActions({ id }: { id: string }) {
   const [saved, setSaved] = useState(false)
   const [copied, setCopied] = useState(false)
+  const synced = useUserDataSync()
 
   useEffect(() => {
     setSaved(isBookmarked(id))
-  }, [id])
+  }, [id, synced])
 
   const toggleSave = () => {
     setSaved(toggleBookmark(id))

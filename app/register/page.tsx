@@ -16,6 +16,11 @@ export default function RegisterPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    // Тот же формат, что принимает таблица profiles (см. supabase/migrations)
+    if (!/^[A-Za-z0-9_]{3,24}$/.test(username)) {
+      setError('Имя: 3–24 символа, латиница, цифры и _')
+      return
+    }
     if (password.length < 6) {
       setError('Пароль должен быть не менее 6 символов')
       return

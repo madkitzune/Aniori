@@ -11,6 +11,7 @@ import {
 } from '@/lib/catalog-config'
 import { getHistory } from '@/lib/watchHistory'
 import { getBookmarks, isBookmarked, toggleBookmark } from '@/lib/bookmarks'
+import { useUserDataSync } from '@/lib/sync/useUserDataSync'
 import { getHidden, addHidden, clearHidden } from '@/lib/hidden'
 import AnimeRow from '@/components/AnimeRow'
 import AnimeCard from '@/components/AnimeCard'
@@ -31,12 +32,18 @@ export default function CatalogBoard() {
   const [hidden, setHidden] = useState<Set<string>>(new Set())
   const [randomId, setRandomId] = useState<string | null>(null)
 
+  const synced = useUserDataSync()
+
+  // История и закладки: из localStorage сразу, затем повторно после синхронизации с Supabase
   useEffect(() => {
-    setConfig(loadCatalogConfig())
     const hist = getHistory()
     setHistory(hist.map(h => getAnime(h.id)).filter((a): a is Anime => !!a))
     setBookmarks(getBookmarks().map(id => getAnime(id)).filter((a): a is Anime => !!a))
     setWatchedIds(new Set(hist.map(h => h.id)))
+  }, [synced])
+
+  useEffect(() => {
+    setConfig(loadCatalogConfig())
     setHidden(new Set(getHidden()))
     setRandomId(animeList[Math.floor(Math.random() * animeList.length)].id)
     setLoaded(true)
@@ -302,7 +309,8 @@ function CustomRail({ title, items, watchedIds, onHide }: { title: string; items
 
 function HeroBlock({ anime }: { anime: Anime }) {
   const [saved, setSaved] = useState(false)
-  useEffect(() => { setSaved(isBookmarked(anime.id)) }, [anime.id])
+  const synced = useUserDataSync()
+  useEffect(() => { setSaved(isBookmarked(anime.id)) }, [anime.id, synced])
 
   return (
     <section

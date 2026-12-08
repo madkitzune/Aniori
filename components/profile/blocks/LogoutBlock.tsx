@@ -1,11 +1,12 @@
 'use client'
 
 import { logout } from '@/app/auth/actions'
+import { clearUserCache } from '@/lib/sync/userSync'
 
 export default function LogoutBlock() {
   return (
     <div className="rounded-2xl h-full flex flex-col items-center justify-center p-4" style={{ background: '#1e1e1e', minHeight: 120 }}>
-      <form action={logout} className="w-full">
+      <form action={logout} onSubmit={clearUserCache} className="w-full">
         <button
           type="submit"
           className="w-full py-2.5 rounded-xl text-sm transition-all group"
