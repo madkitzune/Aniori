@@ -55,6 +55,7 @@ export default function Dropdown({ open, onClose, isLoggedIn, username }: Props)
             <>
               {!at('/profile')   && <NavItem icon="ti-user"   label="Профиль"   onClick={() => go('/profile')} />}
               {!at('/catalog')   && <NavItem icon="ti-movie"  label="Каталог"   onClick={() => go('/catalog')} />}
+              {!pathname.startsWith('/chat') && <NavItem icon="ti-message-circle-2" label="Сообщения" onClick={() => go('/chat')} />}
               <NavItem icon="ti-bookmark" label="Избранное" onClick={() => go('/catalog')} />
               {!at('/subscribe') && <NavItem icon="ti-star"   label="Подписка"  accent onClick={() => go('/subscribe')} />}
               <Divider />
