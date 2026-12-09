@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import AnimatedBg from '@/components/AnimatedBg'
 import { authErrorMessage } from '@/lib/auth-errors'
+import OAuthButtons from '@/components/auth/OAuthButtons'
 
 export default function RegisterPage() {
   const [username, setUsername] = useState('')
@@ -13,7 +14,6 @@ export default function RegisterPage() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
-  const [sentTo, setSentTo] = useState('')
   const router = useRouter()
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -51,12 +51,13 @@ export default function RegisterPage() {
       return
     }
     if (!data.session) {
-      // Нужно подтвердить почту: сессии ещё нет, кнопка «Войти» в шапке останется
-      setSentTo(email)
+      // Нужно подтвердить почту: вводим код из письма
+      router.push(`/verify?email=${encodeURIComponent(email)}`)
       return
     }
-    router.push('/catalog')
-    router.refresh()
+    // Подтверждение почты выключено в Supabase: просим войти явно
+    await supabase.auth.signOut()
+    router.push(`/login?registered=1&email=${encodeURIComponent(email)}`)
   }
 
   return (
@@ -71,18 +72,6 @@ export default function RegisterPage() {
         </h1>
         <p className="text-[#888] text-sm mb-8">Создайте аккаунт</p>
 
-        {sentTo ? (
-          <div className="flex flex-col gap-3 text-sm text-[#bbb]">
-            <p>
-              Мы отправили письмо на <span className="text-white">{sentTo}</span>.
-              Откройте ссылку из письма, чтобы подтвердить почту, и после этого войдите.
-            </p>
-            <p className="text-[#777]">Письма нет? Проверьте папку «Спам» или зарегистрируйтесь ещё раз через пару минут.</p>
-            <Link href="/login" className="btn-shimmer mt-2 py-3 rounded-lg text-white font-medium text-center" style={{ textDecoration: 'none' }}>
-              Перейти ко входу
-            </Link>
-          </div>
-        ) : (
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div>
             <label className="block text-sm text-[#aaa] mb-1.5">Имя пользователя</label>
@@ -128,7 +117,8 @@ export default function RegisterPage() {
             {loading ? 'Регистрируемся...' : 'Зарегистрироваться'}
           </button>
         </form>
-        )}
+
+        <div className="mt-5"><OAuthButtons /></div>
 
         <p className="text-center text-sm text-[#777] mt-6">
           Уже есть аккаунт?{' '}

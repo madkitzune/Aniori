@@ -9,6 +9,10 @@ export async function GET(request: Request) {
   // Разрешаем только относительные пути внутри сайта (без //evil.com)
   const safeNext = next && next.startsWith('/') && !next.startsWith('//') ? next : null
 
+  // Отмена или ошибка у Google/Discord: провайдер возвращает ?error=...
+  if (searchParams.get('error')) {
+    return NextResponse.redirect(`${origin}/login?error=oauth`)
+  }
   if (!code) {
     return NextResponse.redirect(`${origin}/login?error=link`)
   }

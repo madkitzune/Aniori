@@ -6,6 +6,7 @@ import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import AnimatedBg from '@/components/AnimatedBg'
 import { authErrorMessage } from '@/lib/auth-errors'
+import OAuthButtons from '@/components/auth/OAuthButtons'
 
 export default function LoginPage() {
   const [email, setEmail] = useState('')
@@ -19,6 +20,10 @@ export default function LoginPage() {
   useEffect(() => {
     const params = new URLSearchParams(window.location.search)
     if (params.get('error') === 'link') setError('Ссылка из письма недействительна или устарела. Запросите новую.')
+    if (params.get('error') === 'oauth') setError('Не удалось войти через Google или Discord. Попробуйте ещё раз.')
+    if (params.get('registered') === '1') setNotice('Аккаунт создан. Теперь войдите.')
+    const e = params.get('email')
+    if (e) setEmail(e)
   }, [])
 
   const sendEmail = async (kind: 'reset' | 'confirm') => {
@@ -32,7 +37,8 @@ export default function LoginPage() {
     if (error) setError(authErrorMessage(error))
     else setNotice(kind === 'reset'
       ? 'Если такой аккаунт есть, мы отправили письмо со ссылкой для смены пароля.'
-      : 'Если почта ещё не подтверждена, мы отправили письмо повторно.')
+      : 'Если почта ещё не подтверждена, мы отправили письмо с кодом повторно.')
+    if (!error && kind === 'confirm') router.push(`/verify?email=${encodeURIComponent(email)}`)
   }
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -42,6 +48,12 @@ export default function LoginPage() {
     const supabase = createClient()
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) {
+      if (error.code === 'email_not_confirmed' || error.message === 'Email not confirmed') {
+        // Почта не подтверждена: отправляем новый код и ведём на страницу ввода кода
+        await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: `${window.location.origin}/auth/callback` } })
+        router.push(`/verify?email=${encodeURIComponent(email)}`)
+        return
+      }
       setError(authErrorMessage(error))
       setLoading(false)
     } else {
@@ -97,6 +109,8 @@ export default function LoginPage() {
             {loading ? 'Входим...' : 'Войти'}
           </button>
         </form>
+
+        <div className="mt-5"><OAuthButtons /></div>
 
         <div className="flex justify-between gap-3 text-xs mt-4">
           <button type="button" onClick={() => sendEmail('reset')} className="text-[#888] hover:text-white transition-colors bg-transparent border-none cursor-pointer p-0">
