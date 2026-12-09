@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import AnimatedBg from '@/components/AnimatedBg'
+import { authErrorMessage } from '@/lib/auth-errors'
 
 export default function RegisterPage() {
   const [username, setUsername] = useState('')
@@ -12,6 +13,7 @@ export default function RegisterPage() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [sentTo, setSentTo] = useState('')
   const router = useRouter()
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -28,18 +30,33 @@ export default function RegisterPage() {
     setLoading(true)
     setError('')
     const supabase = createClient()
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
-      options: { data: { username } },
+      options: {
+        data: { username },
+        // Ссылка из письма вернёт на этот же сайт, а не на Site URL из настроек Supabase
+        emailRedirectTo: `${window.location.origin}/auth/callback`,
+      },
     })
+    setLoading(false)
     if (error) {
-      setError(error.message === 'User already registered' ? 'Этот email уже зарегистрирован' : error.message)
-      setLoading(false)
-    } else {
-      router.push('/catalog')
-      router.refresh()
+      setError(authErrorMessage(error))
+      return
     }
+    // При включённом подтверждении почты Supabase не сообщает, что email уже занят:
+    // он возвращает пользователя без identities и не отправляет письмо.
+    if (data.user && data.user.identities?.length === 0) {
+      setError('Этот email уже зарегистрирован. Войдите или восстановите пароль.')
+      return
+    }
+    if (!data.session) {
+      // Нужно подтвердить почту: сессии ещё нет, кнопка «Войти» в шапке останется
+      setSentTo(email)
+      return
+    }
+    router.push('/catalog')
+    router.refresh()
   }
 
   return (
@@ -54,6 +71,18 @@ export default function RegisterPage() {
         </h1>
         <p className="text-[#888] text-sm mb-8">Создайте аккаунт</p>
 
+        {sentTo ? (
+          <div className="flex flex-col gap-3 text-sm text-[#bbb]">
+            <p>
+              Мы отправили письмо на <span className="text-white">{sentTo}</span>.
+              Откройте ссылку из письма, чтобы подтвердить почту, и после этого войдите.
+            </p>
+            <p className="text-[#777]">Письма нет? Проверьте папку «Спам» или зарегистрируйтесь ещё раз через пару минут.</p>
+            <Link href="/login" className="btn-shimmer mt-2 py-3 rounded-lg text-white font-medium text-center" style={{ textDecoration: 'none' }}>
+              Перейти ко входу
+            </Link>
+          </div>
+        ) : (
         <form onSubmit={handleSubmit} className="flex flex-col gap-4">
           <div>
             <label className="block text-sm text-[#aaa] mb-1.5">Имя пользователя</label>
@@ -99,6 +128,7 @@ export default function RegisterPage() {
             {loading ? 'Регистрируемся...' : 'Зарегистрироваться'}
           </button>
         </form>
+        )}
 
         <p className="text-center text-sm text-[#777] mt-6">
           Уже есть аккаунт?{' '}

@@ -1,17 +1,39 @@
 'use client'
 
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import AnimatedBg from '@/components/AnimatedBg'
+import { authErrorMessage } from '@/lib/auth-errors'
 
 export default function LoginPage() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [loading, setLoading] = useState(false)
+  const [notice, setNotice] = useState('')
   const router = useRouter()
+
+  // Ошибка или сообщение после перехода по ссылке из письма (/auth/callback)
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('error') === 'link') setError('Ссылка из письма недействительна или устарела. Запросите новую.')
+  }, [])
+
+  const sendEmail = async (kind: 'reset' | 'confirm') => {
+    if (!email) { setError('Введите email выше'); return }
+    setError(''); setNotice('')
+    const supabase = createClient()
+    const origin = window.location.origin
+    const { error } = kind === 'reset'
+      ? await supabase.auth.resetPasswordForEmail(email, { redirectTo: `${origin}/auth/callback?next=/reset-password` })
+      : await supabase.auth.resend({ type: 'signup', email, options: { emailRedirectTo: `${origin}/auth/callback` } })
+    if (error) setError(authErrorMessage(error))
+    else setNotice(kind === 'reset'
+      ? 'Если такой аккаунт есть, мы отправили письмо со ссылкой для смены пароля.'
+      : 'Если почта ещё не подтверждена, мы отправили письмо повторно.')
+  }
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -20,7 +42,7 @@ export default function LoginPage() {
     const supabase = createClient()
     const { error } = await supabase.auth.signInWithPassword({ email, password })
     if (error) {
-      setError(error.message)
+      setError(authErrorMessage(error))
       setLoading(false)
     } else {
       router.push('/catalog')
@@ -65,6 +87,7 @@ export default function LoginPage() {
           </div>
 
           {error && <p className="text-red-400 text-sm">{error}</p>}
+          {notice && <p className="text-emerald-300 text-sm">{notice}</p>}
 
           <button
             type="submit"
@@ -74,6 +97,15 @@ export default function LoginPage() {
             {loading ? 'Входим...' : 'Войти'}
           </button>
         </form>
+
+        <div className="flex justify-between gap-3 text-xs mt-4">
+          <button type="button" onClick={() => sendEmail('reset')} className="text-[#888] hover:text-white transition-colors bg-transparent border-none cursor-pointer p-0">
+            Забыли пароль?
+          </button>
+          <button type="button" onClick={() => sendEmail('confirm')} className="text-[#888] hover:text-white transition-colors bg-transparent border-none cursor-pointer p-0">
+            Письмо не пришло?
+          </button>
+        </div>
 
         <p className="text-center text-sm text-[#777] mt-6">
           Нет аккаунта?{' '}
