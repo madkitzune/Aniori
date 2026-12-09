@@ -5,6 +5,8 @@ import { useRouter } from 'next/navigation'
 import Link from 'next/link'
 import { createClient } from '@/lib/supabase/client'
 import AnimatedBg from '@/components/AnimatedBg'
+import { authErrorMessage } from '@/lib/auth-errors'
+import OAuthButtons from '@/components/auth/OAuthButtons'
 
 export default function RegisterPage() {
   const [username, setUsername] = useState('')
@@ -16,6 +18,11 @@ export default function RegisterPage() {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault()
+    // Тот же формат, что принимает таблица profiles (см. supabase/migrations)
+    if (!/^[A-Za-z0-9_]{3,24}$/.test(username)) {
+      setError('Имя: 3–24 символа, латиница, цифры и _')
+      return
+    }
     if (password.length < 6) {
       setError('Пароль должен быть не менее 6 символов')
       return
@@ -23,18 +30,34 @@ export default function RegisterPage() {
     setLoading(true)
     setError('')
     const supabase = createClient()
-    const { error } = await supabase.auth.signUp({
+    const { data, error } = await supabase.auth.signUp({
       email,
       password,
-      options: { data: { username } },
+      options: {
+        data: { username },
+        // Ссылка из письма вернёт на этот же сайт, а не на Site URL из настроек Supabase
+        emailRedirectTo: `${window.location.origin}/auth/callback`,
+      },
     })
+    setLoading(false)
     if (error) {
-      setError(error.message === 'User already registered' ? 'Этот email уже зарегистрирован' : error.message)
-      setLoading(false)
-    } else {
-      router.push('/catalog')
-      router.refresh()
+      setError(authErrorMessage(error))
+      return
     }
+    // При включённом подтверждении почты Supabase не сообщает, что email уже занят:
+    // он возвращает пользователя без identities и не отправляет письмо.
+    if (data.user && data.user.identities?.length === 0) {
+      setError('Этот email уже зарегистрирован. Войдите или восстановите пароль.')
+      return
+    }
+    if (!data.session) {
+      // Нужно подтвердить почту: вводим код из письма
+      router.push(`/verify?email=${encodeURIComponent(email)}`)
+      return
+    }
+    // Подтверждение почты выключено в Supabase: просим войти явно
+    await supabase.auth.signOut()
+    router.push(`/login?registered=1&email=${encodeURIComponent(email)}`)
   }
 
   return (
@@ -94,6 +117,8 @@ export default function RegisterPage() {
             {loading ? 'Регистрируемся...' : 'Зарегистрироваться'}
           </button>
         </form>
+
+        <div className="mt-5"><OAuthButtons /></div>
 
         <p className="text-center text-sm text-[#777] mt-6">
           Уже есть аккаунт?{' '}

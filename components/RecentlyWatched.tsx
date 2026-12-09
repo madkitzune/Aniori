@@ -3,14 +3,16 @@
 import { useEffect, useState } from 'react'
 import { useRouter } from 'next/navigation'
 import { getHistory, WatchEntry } from '@/lib/watchHistory'
+import { useUserDataSync } from '@/lib/sync/useUserDataSync'
 
 export default function RecentlyWatched() {
   const [history, setHistory] = useState<WatchEntry[]>([])
   const router = useRouter()
+  const synced = useUserDataSync()
 
   useEffect(() => {
     setHistory(getHistory())
-  }, [])
+  }, [synced])
 
   if (history.length === 0) {
     return (

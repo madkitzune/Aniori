@@ -2,6 +2,7 @@
 
 import { useRouter, usePathname } from 'next/navigation'
 import { logout } from '@/app/auth/actions'
+import { clearUserCache } from '@/lib/sync/userSync'
 
 interface Props {
   open: boolean
@@ -58,7 +59,7 @@ export default function Dropdown({ open, onClose, isLoggedIn, username }: Props)
               {!at('/subscribe') && <NavItem icon="ti-star"   label="Подписка"  accent onClick={() => go('/subscribe')} />}
               <Divider />
               <NavItem icon="ti-brand-telegram" label="Telegram" onClick={() => window.open('https://t.me/AnioriStream', '_blank')} />
-              <NavItem icon="ti-logout" label="Выйти" onClick={() => { logout(); onClose() }} />
+              <NavItem icon="ti-logout" label="Выйти" onClick={() => { clearUserCache(); logout(); onClose() }} />
             </>
           ) : (
             <>
