@@ -20,13 +20,18 @@ export interface CatalogQuery {
   status?: StatusKey
   /** Показывать 18+ */
   adult?: boolean
+  /**
+   * 'fav' — для лент «Популярное»/«Топ»: берём до 50 тайтлов по фильтрам
+   * и сортируем по числу добавлений в избранное (без анонсов будущих лет).
+   */
+  rank?: 'fav'
 }
 
 export const PAGE_SIZE = 24
 
 export const SORT_OPTIONS: { value: SortKey; label: string }[] = [
   { value: 'fresh', label: 'Недавно обновлённые' },
-  { value: 'rating', label: 'Популярные' },
+  { value: 'rating', label: 'Рейтинг AniLibria' },
   { value: 'year_desc', label: 'Сначала новые' },
   { value: 'year_asc', label: 'Сначала старые' },
 ]
@@ -100,6 +105,7 @@ export function parseCatalogParams(src: ParamSource): CatalogQuery {
     page: page && page > 0 ? page : 1,
     limit: limit && limit > 0 && limit <= 50 ? limit : undefined,
     adult: get('adult') === '1',
+    rank: get('rank') === 'fav' ? 'fav' : undefined,
   }
 }
 
@@ -117,6 +123,7 @@ export function buildCatalogParams(q: CatalogQuery): URLSearchParams {
   if (q.page && q.page > 1) p.set('page', String(q.page))
   if (q.limit) p.set('limit', String(q.limit))
   if (q.adult) p.set('adult', '1')
+  if (q.rank) p.set('rank', q.rank)
   return p
 }
 

@@ -57,6 +57,7 @@ export async function getCatalogPage(
   fallbackGenreNames: string[] = [],
 ): Promise<CatalogPage<Anime>> {
   try {
+    if (q.rank === 'fav') return await rankedByFavorites(q)
     return await fetchCatalog(q)
   } catch (e) {
     logFail('catalog', e)
@@ -65,6 +66,18 @@ export async function getCatalogPage(
       .filter((n): n is string => !!n)
     return offlinePage(q, names.length ? names : fallbackGenreNames)
   }
+}
+
+/** Популярное «по-честному»: самые добавляемые в избранное из первых 50 по фильтру */
+async function rankedByFavorites(q: CatalogQuery): Promise<CatalogPage<Anime>> {
+  const limit = q.limit ?? PAGE_SIZE
+  const pool = await fetchCatalog({ ...q, rank: undefined, page: 1, limit: 50 })
+  const maxYear = new Date().getFullYear()
+  const items = pool.items
+    .filter(a => !a.year || a.year <= maxYear)
+    .sort((a, b) => (b.favorites ?? 0) - (a.favorites ?? 0))
+    .slice(0, limit)
+  return { items, total: items.length, page: 1, totalPages: 1 }
 }
 
 export async function getSuggestions(query: string): Promise<Anime[]> {

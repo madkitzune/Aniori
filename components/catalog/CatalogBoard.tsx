@@ -29,18 +29,18 @@ const genreIds = (all: Genre[], names: string[] = []) =>
 function queryFor(b: CatalogBlock, genres: Genre[]): CatalogQuery | null {
   const year = new Date().getFullYear()
   switch (b.type) {
-    case 'popular': return { sort: 'rating', fromYear: year - 1, limit: ROW_LIMIT }
+    case 'popular': return { sort: 'rating', fromYear: year - 1, toYear: year, rank: 'fav', limit: ROW_LIMIT }
     case 'new':     return { sort: 'fresh', limit: ROW_LIMIT }
-    case 'top':     return { sort: 'rating', limit: ROW_LIMIT }
+    case 'top':     return { sort: 'rating', rank: 'fav', limit: ROW_LIMIT }
     case 'ongoing': return { status: 'ongoing', sort: 'fresh', limit: ROW_LIMIT }
     case 'genre': {
       if (!genres.length || !b.genre) return null
       const ids = genreIds(genres, [b.genre])
-      return ids.length ? { genres: ids, sort: 'rating', limit: ROW_LIMIT } : null
+      return ids.length ? { genres: ids, sort: 'rating', rank: 'fav', limit: ROW_LIMIT } : null
     }
     case 'custom': {
       if (b.genres?.length && !genres.length) return null
-      return { genres: genreIds(genres, b.genres), status: b.status, sort: 'rating', limit: ROW_LIMIT }
+      return { genres: genreIds(genres, b.genres), status: b.status, sort: 'rating', rank: 'fav', limit: ROW_LIMIT }
     }
     default: return null
   }
@@ -50,7 +50,7 @@ function queryFor(b: CatalogBlock, genres: Genre[]): CatalogQuery | null {
 function moreHrefFor(b: CatalogBlock): string | undefined {
   const year = new Date().getFullYear()
   switch (b.type) {
-    case 'popular': return `/catalog?sort=rating&from=${year - 1}`
+    case 'popular': return `/catalog?sort=rating&from=${year - 1}&to=${year}`
     case 'new':     return '/catalog?sort=fresh'
     case 'top':     return '/catalog?sort=rating'
     case 'ongoing': return '/catalog?status=ongoing&sort=fresh'
@@ -97,7 +97,7 @@ export default function CatalogBoard() {
   }, [])
 
   // Баннер — самый свежий популярный тайтл
-  const heroFeed = useCatalogList(config.some(b => b.type === 'hero') ? { sort: 'rating', fromYear: new Date().getFullYear() - 1, limit: ROW_LIMIT } : null)
+  const heroFeed = useCatalogList(config.some(b => b.type === 'hero') ? queryFor({ key: 'popular', type: 'popular' }, genres) : null)
   const featured = heroFeed.items.find(a => !hidden.has(a.id) && a.description) ?? heroFeed.items[0] ?? null
 
   const hideAnime = (id: string) => setHidden(new Set(addHidden(id)))

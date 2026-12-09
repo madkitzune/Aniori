@@ -22,7 +22,8 @@
 /catalog?q=фрирен&genres=1,5&type=TV,MOVIE&season=winter&from=2018&to=2024&status=ongoing&sort=rating&page=2
 ```
 
-- `sort`: `fresh` (недавно обновлённые, по умолчанию), `rating` (популярные по избранному AniLibria), `year_desc`, `year_asc`
+- `sort`: `fresh` (недавно обновлённые, по умолчанию), `rating` (внутренний рейтинг AniLibria), `year_desc`, `year_asc`
+- `rank=fav`: ленты «Популярное», «Топ» и жанры берут до 50 тайтлов по фильтру и сортируют их по числу «в избранном» (анонсы будущих лет отбрасываются)
 - `status`: `ongoing`, `finished`
 - Старые ссылки `?genre=Экшн` продолжают работать (имя жанра переводится в id).
 - 18+ скрыто по умолчанию (`adult=1` — показать).

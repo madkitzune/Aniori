@@ -163,15 +163,23 @@ export async function fetchFranchiseSeasons(releaseId: number): Promise<SeasonLi
     )
     const franchise = Array.isArray(data) ? data[0] : data
     const members = Array.isArray(franchise?.franchise_releases) ? franchise.franchise_releases : []
+    // Сериалы нумеруем «Сезон 1, 2…», остальное — «Фильм · 2020», «OVA · 2019»
+    const SERIES = new Set(['TV', 'ONA', 'WEB'])
+    let seasonNo = 0
     const seasons = members
       .map(fr => ({ fr, id: fr.release?.id ?? fr.release_id }))
       .filter((x): x is { fr: FR; id: number } => typeof x.id === 'number')
       .sort((a, b) => (a.fr.sort_order ?? 0) - (b.fr.sort_order ?? 0))
       .map(({ fr, id }) => {
         const r = fr.release
-        const kind = r?.type?.description ?? ''
-        const year = r?.year ? `${r.year}` : ''
-        const label = [kind, year].filter(Boolean).join(' · ') || r?.name?.main || `Релиз ${id}`
+        const typeValue = r?.type?.value ?? ''
+        let label: string
+        if (SERIES.has(typeValue)) {
+          seasonNo += 1
+          label = `Сезон ${seasonNo}`
+        } else {
+          label = [r?.type?.description, r?.year].filter(Boolean).join(' · ') || r?.name?.main || `Релиз ${id}`
+        }
         return { label, anilibriaId: id, alias: r?.alias }
       })
     return seasons.length > 1 ? seasons : []
