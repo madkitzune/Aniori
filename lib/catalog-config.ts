@@ -57,7 +57,7 @@ export const DEFAULT_CATALOG: CatalogBlock[] = [
   { key: 'new',      type: 'new'      },
   { key: 'ongoing',  type: 'ongoing'  },
   { key: 'top',      type: 'top'      },
-  { key: 'g-action', type: 'genre', genre: 'Экшн'      },
+  { key: 'g-action', type: 'genre', genre: 'Экшен'     },
   { key: 'g-romance',type: 'genre', genre: 'Романтика' },
 ]
 

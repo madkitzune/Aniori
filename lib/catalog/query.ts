@@ -134,6 +134,28 @@ export function hasActiveFilters(q: CatalogQuery): boolean {
   )
 }
 
+// Названия жанров из старой ручной подборки → как они называются в AniLibria
+const GENRE_ALIASES: Record<string, string> = {
+  'экшн': 'экшен',
+  'sci-fi': 'фантастика',
+  'тёмное фэнтези': 'фэнтези',
+  'темное фэнтези': 'фэнтези',
+  'историческое': 'исторический',
+  'сэйнэн': 'сейнен',
+  'сверхспособности': 'супер сила',
+}
+
+const normGenre = (s: string) => {
+  const n = s.toLowerCase().trim()
+  return (GENRE_ALIASES[n] ?? n).replace(/ё/g, 'е')
+}
+
+/** Имена жанров (в т.ч. старые, «Экшн») → id жанров AniLibria */
+export function genreIdsByName(genres: Genre[], names: string[] = []): number[] {
+  const wanted = new Set(names.map(normGenre))
+  return genres.filter(g => wanted.has(normGenre(g.name))).map(g => g.id)
+}
+
 export interface Genre {
   id: number
   name: string

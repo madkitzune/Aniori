@@ -7,7 +7,7 @@ import {
   CatalogBlock, CatalogBlockType, StatusFilter, loadCatalogConfig, saveCatalogConfig, resetCatalogConfig,
   blockTitle, DEFAULT_CATALOG, SINGLE_TYPES,
 } from '@/lib/catalog-config'
-import type { CatalogQuery, Genre } from '@/lib/catalog/query'
+import { genreIdsByName, type CatalogQuery, type Genre } from '@/lib/catalog/query'
 import {
   useCatalogList, useGenres, lookupAnime, randomAnime, countCatalog, animeFromHistory,
 } from '@/lib/catalog/client'
@@ -22,8 +22,7 @@ const DISCOVERY: CatalogBlockType[] = ['popular', 'new', 'top', 'ongoing', 'genr
 
 const ROW_LIMIT = 18
 
-const genreIds = (all: Genre[], names: string[] = []) =>
-  names.map(n => all.find(g => g.name === n)?.id).filter((id): id is number => typeof id === 'number')
+const genreIds = (all: Genre[], names: string[] = []) => genreIdsByName(all, names)
 
 /** Запрос к каталогу для ленты. null — ленте не нужен каталог или ещё не загружены жанры. */
 function queryFor(b: CatalogBlock, genres: Genre[]): CatalogQuery | null {

@@ -43,12 +43,7 @@ export async function getGenres(): Promise<Genre[]> {
   }
 }
 
-/** Старые ссылки вида ?genre=Экшн → id жанра AniLibria */
-export function genreIdsByName(genres: Genre[], names: string[]): number[] {
-  const norm = (s: string) => s.toLowerCase().replace(/ё/g, 'е').trim()
-  const wanted = new Set(names.map(norm))
-  return genres.filter(g => wanted.has(norm(g.name))).map(g => g.id)
-}
+export { genreIdsByName } from './query'
 
 export async function getCatalogPage(
   q: CatalogQuery,
