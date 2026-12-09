@@ -2,7 +2,8 @@
 
 import { useState, useRef, useEffect } from 'react'
 import { useRouter } from 'next/navigation'
-import { searchAnime, Anime } from '@/lib/anime'
+import { Anime, scoreLabel } from '@/lib/anime'
+import { suggestAnime } from '@/lib/catalog/client'
 
 interface Props {
   defaultValue?: string
@@ -17,10 +18,18 @@ export default function CatalogSearch({ defaultValue = '' }: Props) {
   const inputRef = useRef<HTMLInputElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
 
+  // Подсказки из AniLibria — с небольшой задержкой, чтобы не дёргать API на каждую букву
   useEffect(() => {
-    setSuggestions(searchAnime(query).slice(0, 6))
+    const q = query.trim()
     setActive(-1)
-    setOpen(query.trim().length > 0)
+    if (q.length < 2) { setSuggestions([]); return }
+    let alive = true
+    const t = setTimeout(() => {
+      suggestAnime(q)
+        .then(list => { if (alive) setSuggestions(list) })
+        .catch(() => { if (alive) setSuggestions([]) })
+    }, 250)
+    return () => { alive = false; clearTimeout(t) }
   }, [query])
 
   useEffect(() => {
@@ -53,6 +62,11 @@ export default function CatalogSearch({ defaultValue = '' }: Props) {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
+  const openAnime = (a: Anime) => {
+    setOpen(false)
+    router.push(`/watch/${a.id}`)
+  }
+
   const submit = (q: string) => {
     const trimmed = q.trim()
     setOpen(false)
@@ -79,7 +93,7 @@ export default function CatalogSearch({ defaultValue = '' }: Props) {
     } else if (e.key === 'Enter') {
       if (active >= 0) {
         e.preventDefault()
-        submit(suggestions[active].titleRu)
+        openAnime(suggestions[active])
       }
     } else if (e.key === 'Escape') {
       setOpen(false)
@@ -104,10 +118,10 @@ export default function CatalogSearch({ defaultValue = '' }: Props) {
             ref={inputRef}
             type="text"
             value={query}
-            onChange={e => setQuery(e.target.value)}
+            onChange={e => { setQuery(e.target.value); setOpen(e.target.value.trim().length > 0) }}
             onFocus={() => query.trim() && setOpen(true)}
             onKeyDown={handleKey}
-            placeholder="Поиск: название, жанр или аббревиатура (КРД, JJK)…"
+            placeholder="Поиск по названию: русскому, английскому или японскому…"
             style={{
               flex: 1, background: 'transparent', border: 'none', outline: 'none',
               color: '#fff', fontSize: 14, fontFamily: 'Rubik, sans-serif',
@@ -145,7 +159,7 @@ export default function CatalogSearch({ defaultValue = '' }: Props) {
           {suggestions.map((anime, i) => (
             <button
               key={anime.id}
-              onMouseDown={() => submit(anime.titleRu)}
+              onMouseDown={() => openAnime(anime)}
               onMouseEnter={() => setActive(i)}
               style={{
                 display: 'flex', alignItems: 'center', gap: 12,
@@ -164,10 +178,10 @@ export default function CatalogSearch({ defaultValue = '' }: Props) {
                   {anime.titleRu}
                 </p>
                 <p style={{ color: '#555', fontSize: 11, margin: '2px 0 0', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
-                  {anime.title} · {anime.genre.slice(0, 2).join(', ')}
+                  {[anime.title !== anime.titleRu ? anime.title : null, anime.kind, anime.year || null].filter(Boolean).join(' · ')}
                 </p>
               </div>
-              <span style={{ color: '#555', fontSize: 11, flexShrink: 0 }}>★ {anime.rating}</span>
+              <span style={{ color: '#555', fontSize: 11, flexShrink: 0 }}>{scoreLabel(anime)}</span>
             </button>
           ))}
         </div>
