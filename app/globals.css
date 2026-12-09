@@ -342,3 +342,19 @@ html { scrollbar-width: thin; scrollbar-color: #3a3a3a transparent; }
   0%, 60%, 100% { transform: translateY(0); opacity: 0.4; }
   30%           { transform: translateY(-3px); opacity: 1; }
 }
+
+/* Быстрые ссылки над лентами каталога */
+.catalog-quick-link {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 14px; border-radius: 20px; font-size: 13px;
+  background: rgba(26, 26, 26, 0.85); color: #bbb; border: 1px solid #2a2a2a;
+  text-decoration: none; transition: background 0.15s, color 0.15s;
+  backdrop-filter: blur(4px);
+}
+.catalog-quick-link:hover { background: #262626; color: #fff; }
+.catalog-quick-link i { font-size: 15px; }
+
+@keyframes skeletonPulse {
+  0%, 100% { opacity: 0.5; }
+  50% { opacity: 1; }
+}
