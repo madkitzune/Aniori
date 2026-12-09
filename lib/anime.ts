@@ -4,12 +4,22 @@ export interface Anime {
   titleRu: string
   description: string
   genre: string[]
-  rating: number
+  /** Оценка 0–10. У тайтлов из AniLibria её нет — тогда показываем «избранное». */
+  rating?: number
   year: number
   episodes: number
   status: 'ongoing' | 'finished'
   cover: string
+  /** Трейлер (YouTube embed). Пусто — трейлера нет. */
   video: string
+  /** Сколько пользователей AniLibria добавили тайтл в избранное */
+  favorites?: number
+  /** Тип: ТВ, Фильм, OVA… (подпись на русском) */
+  kind?: string
+  /** Возрастной рейтинг: 16+, 18+… */
+  ageRating?: string
+  /** Сезон выхода: «Зима», «Весна»… */
+  season?: string
   aliases?: string[]
   shikimoriId?: string
   anilibriaId?: number
@@ -18,6 +28,8 @@ export interface Anime {
   isAdult?: boolean
 }
 
+// Подборка «вручную» — запасной каталог, если AniLibria недоступна,
+// и поддержка старых ссылок /watch/<slug> (история и закладки пользователей).
 export const animeList: Anime[] = [
   {
     id: 'jujutsu-kaisen',
@@ -240,6 +252,13 @@ export const animeList: Anime[] = [
   },
 ]
 
+/** «★ 8.7» для подборки или «♥ 25K» (избранное AniLibria) */
+export function scoreLabel(a: Anime): string {
+  if (a.rating) return `★ ${a.rating}`
+  if (a.favorites) return `♥ ${a.favorites >= 1000 ? `${Math.round(a.favorites / 100) / 10}K` : a.favorites}`
+  return a.year ? String(a.year) : ''
+}
+
 export const getAnime = (id: string) => animeList.find(a => a.id === id)
 
 export const filterAdult = (list: Anime[], showAdult: boolean) =>
@@ -255,7 +274,7 @@ export const getNewReleases = (showAdult = false) =>
   filterAdult(animeList, showAdult).slice(6, 12)
 
 export const getTopRated = (showAdult = false) =>
-  [...filterAdult(animeList, showAdult)].sort((a, b) => b.rating - a.rating).slice(0, 6)
+  [...filterAdult(animeList, showAdult)].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0)).slice(0, 6)
 
 export interface FilterParams {
   genre?: string
@@ -275,7 +294,7 @@ export function filterAndSort(params: FilterParams): Anime[] {
   }
 
   switch (params.sort) {
-    case 'rating':    return [...list].sort((a, b) => b.rating - a.rating)
+    case 'rating':    return [...list].sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
     case 'year_desc': return [...list].sort((a, b) => b.year - a.year)
     case 'year_asc':  return [...list].sort((a, b) => a.year - b.year)
     case 'title':     return [...list].sort((a, b) => a.titleRu.localeCompare(b.titleRu, 'ru'))
@@ -335,6 +354,6 @@ export function searchAnime(query: string, showAdult = false): Anime[] {
   return filterAdult(animeList, showAdult)
     .map(a => ({ a, score: scoreAnime(a, q) }))
     .filter(x => x.score > 0)
-    .sort((x, y) => y.score - x.score || y.a.rating - x.a.rating)
+    .sort((x, y) => y.score - x.score || (y.a.rating ?? 0) - (x.a.rating ?? 0))
     .map(x => x.a)
 }

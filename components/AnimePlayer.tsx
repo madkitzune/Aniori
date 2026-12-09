@@ -67,13 +67,15 @@ export default function AnimePlayer({ title, year, fallback, shikimoriId, anilib
     const run = async () => {
       if (seasonList.length) {
         try {
-          const firstId = seasonList[0].anilibriaId
+          // Стартуем с текущего релиза (если он есть в списке сезонов), иначе с первого
+          const startIndex = Math.max(0, seasonList.findIndex(s => s.anilibriaId === anilibriaId))
+          const firstId = seasonList[startIndex].anilibriaId
           const res = await fetch(`/api/anilibria?id=${firstId}`)
           const data = await res.json()
           if (!cancelled && data.found && data.episodes?.length) {
             setEpisodes(data.episodes)
             setLoadedSeasonId(firstId)
-            setSeasonIndex(0)
+            setSeasonIndex(startIndex)
             setEpIndex(0)
             setSource('anilibria')
             return
@@ -177,6 +179,18 @@ export default function AnimePlayer({ title, year, fallback, shikimoriId, anilib
         style={{ aspectRatio: '16 / 9' }}
         title={title}
       />
+    )
+  }
+
+  if (source === 'trailer' && !fallback) {
+    return (
+      <div className="w-full flex flex-col items-center justify-center gap-2 rounded-xl text-center px-6" style={{ background: '#0a0a0a', aspectRatio: '16 / 9' }}>
+        <i className="ti ti-player-pause" style={{ fontSize: 34, color: '#444' }} aria-hidden="true" />
+        <p style={{ color: '#aaa', fontSize: 14 }}>Серии пока недоступны</p>
+        <p style={{ color: '#555', fontSize: 12, maxWidth: 360 }}>
+          Возможно, озвучка ещё в работе или тайтл заблокирован правообладателем. Загляните позже.
+        </p>
+      </div>
     )
   }
 

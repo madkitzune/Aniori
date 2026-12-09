@@ -2,13 +2,15 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
-import {
-  animeList, getAnime, getFeatured, getPopular, getNewReleases, getTopRated, Anime,
-} from '@/lib/anime'
+import { getAnime, Anime, scoreLabel } from '@/lib/anime'
 import {
   CatalogBlock, CatalogBlockType, StatusFilter, loadCatalogConfig, saveCatalogConfig, resetCatalogConfig,
-  blockTitle, DEFAULT_CATALOG, SINGLE_TYPES, THEMES, matchesCustom,
+  blockTitle, DEFAULT_CATALOG, SINGLE_TYPES,
 } from '@/lib/catalog-config'
+import type { CatalogQuery, Genre } from '@/lib/catalog/query'
+import {
+  useCatalogList, useGenres, lookupAnime, randomAnime, countCatalog, animeFromHistory,
+} from '@/lib/catalog/client'
 import { getHistory } from '@/lib/watchHistory'
 import { getBookmarks, isBookmarked, toggleBookmark } from '@/lib/bookmarks'
 import { useUserDataSync } from '@/lib/sync/useUserDataSync'
@@ -18,7 +20,44 @@ import AnimeCard from '@/components/AnimeCard'
 
 const DISCOVERY: CatalogBlockType[] = ['popular', 'new', 'top', 'ongoing', 'genre', 'custom']
 
-const ALL_GENRES = Array.from(new Set(animeList.flatMap(a => a.genre)))
+const ROW_LIMIT = 18
+
+const genreIds = (all: Genre[], names: string[] = []) =>
+  names.map(n => all.find(g => g.name === n)?.id).filter((id): id is number => typeof id === 'number')
+
+/** Запрос к каталогу для ленты. null — ленте не нужен каталог или ещё не загружены жанры. */
+function queryFor(b: CatalogBlock, genres: Genre[]): CatalogQuery | null {
+  const year = new Date().getFullYear()
+  switch (b.type) {
+    case 'popular': return { sort: 'rating', fromYear: year - 1, limit: ROW_LIMIT }
+    case 'new':     return { sort: 'fresh', limit: ROW_LIMIT }
+    case 'top':     return { sort: 'rating', limit: ROW_LIMIT }
+    case 'ongoing': return { status: 'ongoing', sort: 'fresh', limit: ROW_LIMIT }
+    case 'genre': {
+      if (!genres.length || !b.genre) return null
+      const ids = genreIds(genres, [b.genre])
+      return ids.length ? { genres: ids, sort: 'rating', limit: ROW_LIMIT } : null
+    }
+    case 'custom': {
+      if (b.genres?.length && !genres.length) return null
+      return { genres: genreIds(genres, b.genres), status: b.status, sort: 'rating', limit: ROW_LIMIT }
+    }
+    default: return null
+  }
+}
+
+/** Ссылка «Все →» на полный каталог с теми же фильтрами */
+function moreHrefFor(b: CatalogBlock): string | undefined {
+  const year = new Date().getFullYear()
+  switch (b.type) {
+    case 'popular': return `/catalog?sort=rating&from=${year - 1}`
+    case 'new':     return '/catalog?sort=fresh'
+    case 'top':     return '/catalog?sort=rating'
+    case 'ongoing': return '/catalog?status=ongoing&sort=fresh'
+    case 'genre':   return b.genre ? `/catalog?genre=${encodeURIComponent(b.genre)}&sort=rating` : undefined
+    default:        return undefined
+  }
+}
 
 export default function CatalogBoard() {
   const [config, setConfig] = useState<CatalogBlock[]>(DEFAULT_CATALOG)
@@ -30,24 +69,36 @@ export default function CatalogBoard() {
   const [bookmarks, setBookmarks] = useState<Anime[]>([])
   const [watchedIds, setWatchedIds] = useState<Set<string>>(new Set())
   const [hidden, setHidden] = useState<Set<string>>(new Set())
-  const [randomId, setRandomId] = useState<string | null>(null)
+  const [randomPick, setRandomPick] = useState<Anime | null>(null)
 
   const synced = useUserDataSync()
+  const genres = useGenres()
+  const allGenreNames = useMemo(() => genres.map(g => g.name), [genres])
 
   // История и закладки: из localStorage сразу, затем повторно после синхронизации с Supabase
   useEffect(() => {
     const hist = getHistory()
-    setHistory(hist.map(h => getAnime(h.id)).filter((a): a is Anime => !!a))
-    setBookmarks(getBookmarks().map(id => getAnime(id)).filter((a): a is Anime => !!a))
+    setHistory(hist.map(h => getAnime(h.id) ?? animeFromHistory(h)))
     setWatchedIds(new Set(hist.map(h => h.id)))
+    let alive = true
+    lookupAnime(getBookmarks())
+      .then(list => { if (alive) setBookmarks(list) })
+      .catch(() => { if (alive) setBookmarks(getBookmarks().map(id => getAnime(id)).filter((a): a is Anime => !!a)) })
+    return () => { alive = false }
   }, [synced])
+
+  const reroll = () => { randomAnime().then(setRandomPick).catch(() => {}) }
 
   useEffect(() => {
     setConfig(loadCatalogConfig())
     setHidden(new Set(getHidden()))
-    setRandomId(animeList[Math.floor(Math.random() * animeList.length)].id)
+    reroll()
     setLoaded(true)
   }, [])
+
+  // Баннер — самый свежий популярный тайтл
+  const heroFeed = useCatalogList(config.some(b => b.type === 'hero') ? { sort: 'rating', fromYear: new Date().getFullYear() - 1, limit: ROW_LIMIT } : null)
+  const featured = heroFeed.items.find(a => !hidden.has(a.id) && a.description) ?? heroFeed.items[0] ?? null
 
   const hideAnime = (id: string) => setHidden(new Set(addHidden(id)))
   const showAllHidden = () => { clearHidden(); setHidden(new Set()) }
@@ -90,34 +141,16 @@ export default function CatalogBoard() {
     setShowPicker(false)
   }
 
-  const itemsFor = (b: CatalogBlock): Anime[] => {
-    switch (b.type) {
-      case 'hero':     return []
-      case 'continue': return history
-      case 'my-list':  return bookmarks
-      case 'popular':  return getPopular()
-      case 'new':      return getNewReleases()
-      case 'top':      return getTopRated()
-      case 'ongoing':  return animeList.filter(a => a.status === 'ongoing')
-      case 'genre':    return animeList.filter(a => b.genre && a.genre.includes(b.genre))
-      case 'custom':   return animeList.filter(a => matchesCustom(a, b))
-      case 'random':   return []
-    }
-  }
-
   const addCustom = (block: CatalogBlock) => {
     persist([...config, block])
     setShowPicker(false)
   }
 
-  const randomAnime = useMemo(() => (randomId ? getAnime(randomId) : null), [randomId])
-  const reroll = () => setRandomId(animeList[Math.floor(Math.random() * animeList.length)].id)
-  const featured = getFeatured()
 
   // Доступные для добавления варианты
   const presentKeys = new Set(config.map(b => b.key))
   const availableSingles = SINGLE_TYPES.filter(t => !presentKeys.has(t))
-  const availableGenres = ALL_GENRES.filter(g => !presentKeys.has(`g-${g}`))
+  const availableGenres = allGenreNames.filter(g => !presentKeys.has(`g-${g}`))
 
   if (!loaded) {
     return <div style={{ minHeight: 300 }} />
@@ -237,7 +270,7 @@ export default function CatalogBoard() {
           )}
 
           {/* Конструктор своей ленты */}
-          <CustomBuilder onCreate={addCustom} />
+          <CustomBuilder onCreate={addCustom} genres={genres} />
             </div>
           </div>
         </>
@@ -249,32 +282,67 @@ export default function CatalogBoard() {
           return featured ? <HeroBlock key={b.key} anime={featured} /> : null
         }
         if (b.type === 'random') {
-          if (!randomAnime) return null
-          return <RandomSpotlight key={b.key} anime={randomAnime} onReroll={reroll} />
+          if (!randomPick) return null
+          return <RandomSpotlight key={b.key} anime={randomPick} onReroll={reroll} />
         }
-        const isDiscovery = DISCOVERY.includes(b.type)
-        let items = itemsFor(b)
-        if (isDiscovery) items = items.filter(a => !hidden.has(a.id))
-        const onHide = isDiscovery ? hideAnime : undefined
-
-        // Своя лента показывается даже пустой — с пометкой-предупреждением
-        if (b.type === 'custom') {
-          return <CustomRail key={b.key} title={blockTitle(b)} items={items} watchedIds={watchedIds} onHide={onHide} />
+        if (b.type === 'continue' || b.type === 'my-list') {
+          const items = b.type === 'continue' ? history : bookmarks
+          if (items.length === 0) return null
+          return <AnimeRow key={b.key} title={blockTitle(b)} items={items} />
         }
-        if (items.length === 0) return null
-        const dim = b.type !== 'continue' && b.type !== 'my-list'
         return (
-          <AnimeRow
+          <FeedRow
             key={b.key}
-            title={blockTitle(b)}
-            items={items}
-            genre={b.type === 'genre' ? b.genre : undefined}
-            watchedIds={dim ? watchedIds : undefined}
-            onHide={onHide}
+            block={b}
+            query={queryFor(b, genres)}
+            hidden={hidden}
+            watchedIds={watchedIds}
+            onHide={DISCOVERY.includes(b.type) ? hideAnime : undefined}
           />
         )
       })}
     </div>
+  )
+}
+
+function FeedRow({ block, query, hidden, watchedIds, onHide }: {
+  block: CatalogBlock
+  query: CatalogQuery | null
+  hidden: Set<string>
+  watchedIds: Set<string>
+  onHide?: (id: string) => void
+}) {
+  const { items: raw, loading } = useCatalogList(query)
+  const items = raw.filter(a => !hidden.has(a.id))
+  const title = blockTitle(block)
+
+  if (loading || (!query && block.type !== 'custom')) return <RowSkeleton title={title} />
+  // Своя лента показывается даже пустой — с пометкой-предупреждением
+  if (block.type === 'custom') {
+    return <CustomRail title={title} items={items} watchedIds={watchedIds} onHide={onHide} />
+  }
+  if (items.length === 0) return null
+  return (
+    <AnimeRow
+      title={title}
+      items={items}
+      moreHref={moreHrefFor(block)}
+      watchedIds={watchedIds}
+      onHide={onHide}
+    />
+  )
+}
+
+function RowSkeleton({ title }: { title: string }) {
+  return (
+    <section className="mb-8" aria-busy="true">
+      <h2 className="section-title" style={{ marginBottom: 12 }}>{title}</h2>
+      <div className="flex gap-4 overflow-hidden">
+        {Array.from({ length: 7 }).map((_, i) => (
+          <div key={i} className="flex-shrink-0 rounded-xl" style={{ width: 160, height: 220, background: '#1c1c1c', animation: 'skeletonPulse 1.6s ease-in-out infinite' }} />
+        ))}
+      </div>
+    </section>
   )
 }
 
@@ -326,10 +394,10 @@ function HeroBlock({ anime }: { anime: Anime }) {
           {anime.genre.map(g => (
             <span key={g} style={{ background: 'rgba(255,255,255,0.1)', color: '#ccc', fontSize: 11, padding: '3px 10px', borderRadius: 20, backdropFilter: 'blur(4px)' }}>{g}</span>
           ))}
-          <span style={{ background: 'rgba(245,197,66,0.15)', color: '#f5c542', fontSize: 11, padding: '3px 10px', borderRadius: 20 }}>★ {anime.rating}</span>
+          <span style={{ background: 'rgba(245,197,66,0.15)', color: '#f5c542', fontSize: 11, padding: '3px 10px', borderRadius: 20 }}>{scoreLabel(anime)}</span>
         </div>
         <h1 className="text-2xl md:text-4xl font-bold text-white mb-2">{anime.titleRu}</h1>
-        <p className="text-sm text-[#bbb] mb-5 max-w-lg leading-relaxed hidden sm:block">{anime.description.slice(0, 140)}…</p>
+        <p className="text-sm text-[#bbb] mb-5 max-w-lg leading-relaxed hidden sm:block">{anime.description.length > 160 ? `${anime.description.slice(0, 160)}…` : anime.description}</p>
         <div className="flex gap-3 flex-wrap">
           <Link href={`/watch/${anime.id}`}
             style={{ background: '#fff', color: '#111', fontSize: 13, fontWeight: 600, padding: '8px 20px', borderRadius: 9, display: 'flex', alignItems: 'center', gap: 7, textDecoration: 'none' }}>
@@ -346,20 +414,30 @@ function HeroBlock({ anime }: { anime: Anime }) {
   )
 }
 
-function CustomBuilder({ onCreate }: { onCreate: (b: CatalogBlock) => void }) {
+function CustomBuilder({ onCreate, genres: allGenres }: { onCreate: (b: CatalogBlock) => void; genres: Genre[] }) {
   const [open, setOpen] = useState(false)
   const [name, setName] = useState('')
   const [genres, setGenres] = useState<string[]>([])
-  const [tags, setTags] = useState<string[]>([])
   const [status, setStatus] = useState<StatusFilter>(undefined)
 
   const toggle = (arr: string[], setArr: (v: string[]) => void, v: string) =>
     setArr(arr.includes(v) ? arr.filter(x => x !== v) : [...arr, v])
 
-  const draft: CatalogBlock = { key: '_draft', type: 'custom', name, genres, tags, status }
-  // eslint-disable-next-line react-hooks/exhaustive-deps
-  const count = useMemo(() => animeList.filter(a => matchesCustom(a, draft)).length, [genres, tags, status])
-  const willBeEmpty = Boolean(genres.length || tags.length || status) && count === 0
+  // Живой счётчик: сколько тайтлов в каталоге подходит (запрос с задержкой)
+  const [count, setCount] = useState<number | null>(null)
+  const genresKey = genres.join('|')
+  useEffect(() => {
+    if (!open) return
+    let alive = true
+    const t = setTimeout(() => {
+      countCatalog({ genres: genreIds(allGenres, genres), status })
+        .then(n => { if (alive) setCount(n) })
+        .catch(() => { if (alive) setCount(null) })
+    }, 350)
+    return () => { alive = false; clearTimeout(t) }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, genresKey, status, allGenres])
+  const willBeEmpty = Boolean(genres.length || status) && count === 0
   const canCreate = name.trim().length > 0
 
   const create = () => {
@@ -369,10 +447,9 @@ function CustomBuilder({ onCreate }: { onCreate: (b: CatalogBlock) => void }) {
       type: 'custom',
       name: name.trim(),
       genres: genres.length ? genres : undefined,
-      tags: tags.length ? tags : undefined,
       status,
     })
-    setName(''); setGenres([]); setTags([]); setStatus(undefined); setOpen(false)
+    setName(''); setGenres([]); setStatus(undefined); setOpen(false)
   }
 
   const chip = (active: boolean): React.CSSProperties => ({
@@ -415,15 +492,9 @@ function CustomBuilder({ onCreate }: { onCreate: (b: CatalogBlock) => void }) {
 
       <p style={{ color: '#666', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Жанры</p>
       <div className="flex flex-wrap gap-1.5 mb-3">
-        {ALL_GENRES.map(g => (
-          <button key={g} style={chip(genres.includes(g))} onClick={() => toggle(genres, setGenres, g)}>{g}</button>
-        ))}
-      </div>
-
-      <p style={{ color: '#666', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.06em', marginBottom: 6 }}>Темы</p>
-      <div className="flex flex-wrap gap-1.5 mb-3">
-        {THEMES.map(t => (
-          <button key={t} style={chip(tags.includes(t))} onClick={() => toggle(tags, setTags, t)}>{t}</button>
+        {allGenres.length === 0 && <span style={{ color: '#555', fontSize: 12 }}>Загружаем жанры…</span>}
+        {allGenres.map(g => (
+          <button key={g.id} style={chip(genres.includes(g.name))} onClick={() => toggle(genres, setGenres, g.name)}>{g.name}</button>
         ))}
       </div>
 
@@ -438,10 +509,10 @@ function CustomBuilder({ onCreate }: { onCreate: (b: CatalogBlock) => void }) {
       {willBeEmpty ? (
         <div style={{ background: '#2a1f12', border: '1px solid #5a4322', borderRadius: 8, padding: '8px 11px', marginBottom: 10, display: 'flex', alignItems: 'center', gap: 8 }}>
           <i className="ti ti-alert-triangle" style={{ fontSize: 15, color: '#f5b942', flexShrink: 0 }} aria-hidden="true" />
-          <span style={{ color: '#e0b873', fontSize: 12 }}>На сайте пока нет таких тайтлов — лента будет пустой, с пометкой. Появятся — подтянутся сами.</span>
+          <span style={{ color: '#e0b873', fontSize: 12 }}>В каталоге пока нет таких тайтлов — лента будет пустой, с пометкой. Появятся — подтянутся сами.</span>
         </div>
       ) : (
-        <p style={{ color: '#666', fontSize: 12, marginBottom: 10 }}>Подходит тайтлов: <span style={{ color: '#aaa' }}>{count}</span></p>
+        <p style={{ color: '#666', fontSize: 12, marginBottom: 10 }}>Подходит тайтлов: <span style={{ color: '#aaa' }}>{count ?? '…'}</span></p>
       )}
 
       <button onClick={create} disabled={!canCreate}
@@ -470,7 +541,7 @@ function RandomSpotlight({ anime, onReroll }: { anime: Anime; onReroll: () => vo
         <div className="absolute inset-0" style={{ background: 'linear-gradient(to right, rgba(0,0,0,0.92), rgba(0,0,0,0.4))' }} />
         <div className="relative z-10 p-5 md:p-7">
           <p style={{ color: '#aaa', fontSize: 11, textTransform: 'uppercase', letterSpacing: '0.1em', marginBottom: 4 }}>
-            {anime.genre.join(' · ')} · ★ {anime.rating}
+            {[...anime.genre.slice(0, 3), scoreLabel(anime)].join(' · ')}
           </p>
           <h3 className="text-xl md:text-2xl font-bold text-white mb-3">{anime.titleRu}</h3>
           <div className="flex gap-2 flex-wrap">
@@ -488,3 +559,4 @@ function RandomSpotlight({ anime, onReroll }: { anime: Anime; onReroll: () => vo
     </section>
   )
 }
+

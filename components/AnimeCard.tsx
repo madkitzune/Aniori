@@ -2,7 +2,7 @@
 
 import Image from 'next/image'
 import { useRouter } from 'next/navigation'
-import { Anime } from '@/lib/anime'
+import { Anime, scoreLabel } from '@/lib/anime'
 
 interface Props {
   anime: Anime
@@ -38,7 +38,7 @@ export default function AnimeCard({ anime, watched, onHide }: Props) {
       )}
       <Image
         src={anime.cover}
-        alt={anime.title}
+        alt={anime.titleRu}
         width={160}
         height={220}
         className="rounded-xl"
@@ -58,8 +58,8 @@ export default function AnimeCard({ anime, watched, onHide }: Props) {
         </div>
       )}
 
-      {/* Рейтинг поверх обложки */}
-      <div style={{
+      {/* Рейтинг / избранное поверх обложки */}
+      {scoreLabel(anime) && <div style={{
         position: 'absolute', top: 8, left: 8,
         background: 'rgba(0,0,0,0.72)',
         color: '#f5c542',
@@ -68,8 +68,8 @@ export default function AnimeCard({ anime, watched, onHide }: Props) {
         zIndex: 4, pointerEvents: 'none',
         backdropFilter: 'blur(4px)',
       }}>
-        ★ {anime.rating}
-      </div>
+        {scoreLabel(anime)}
+      </div>}
 
       {/* Онгоинг-бейдж */}
       {anime.status === 'ongoing' && (
@@ -90,10 +90,10 @@ export default function AnimeCard({ anime, watched, onHide }: Props) {
 
       <div className="card-overlay">
         <h3 style={{ fontSize: 13, fontWeight: 600, marginBottom: 4, color: '#fff' }}>
-          {anime.title}
+          {anime.titleRu}
         </h3>
         <p style={{ fontSize: 11, color: '#ccc', marginBottom: 8, lineHeight: 1.4 }}>
-          {anime.genre.slice(0, 2).join(' · ')}
+          {[anime.kind, anime.year || null, ...anime.genre.slice(0, 2)].filter(Boolean).join(' · ')}
         </p>
       </div>
 
